@@ -145,6 +145,31 @@ export const finalizeMaster = async (idParam, body) => {
 
 // ----------------- Entry Services -----------------
 
+const syncMasterTotals = async (masterId) => {
+  const entryRepo = getEntryRepo();
+  const masterRepo = getMasterRepo();
+  const entries = await entryRepo.find({
+    where: { stockOutMasterId: masterId, isDeleted: false },
+  });
+
+  const totalBirds = entries.reduce((sum, e) => sum + (Number(e.birds) || 0), 0);
+  const totalWeight = Number(
+    entries.reduce((sum, e) => sum + (Number(e.weight) || 0), 0).toFixed(2)
+  );
+  const avgWeight = totalBirds > 0 ? Number((totalWeight / totalBirds).toFixed(2)) : 0;
+
+  const master = await masterRepo.findOne({ where: { id: masterId, isDeleted: false } });
+  if (master) {
+    master.totalBirds = totalBirds;
+    master.totalWeight = totalWeight;
+    master.avgWeight = avgWeight;
+    if (totalBirds === 0 && master.status === 1) {
+      master.status = 0;
+    }
+    await masterRepo.save(master);
+  }
+};
+
 export const addEntry = async (body) => {
   const masterId = body.stockOutMasterId ?? body.StockOutMasterId;
   const birds = body.birds ?? body.Birds ?? 0;
@@ -156,7 +181,7 @@ export const addEntry = async (body) => {
 
   const entryRepo = getEntryRepo();
   const lastEntry = await entryRepo.findOne({
-    where: { stockOutMasterId: masterId },
+    where: { stockOutMasterId: masterId, isDeleted: false },
     order: { srNo: "DESC" },
   });
 
@@ -167,9 +192,11 @@ export const addEntry = async (body) => {
     birds,
     weight,
     srNo: nextSrNo,
+    isDeleted: false,
   });
 
   await entryRepo.save(entry);
+  await syncMasterTotals(Number(masterId));
 
   return {
     message: "Entry added!",
@@ -185,7 +212,7 @@ export const getEntriesByMaster = async (masterIdParam) => {
 
   const entryRepo = getEntryRepo();
   const entries = await entryRepo.find({
-    where: { stockOutMasterId: masterId },
+    where: { stockOutMasterId: masterId, isDeleted: false },
     order: { srNo: "ASC" },
   });
 
@@ -221,6 +248,7 @@ export const editEntry = async (idParam, body) => {
   }
 
   await entryRepo.save(entry);
+  await syncMasterTotals(entry.stockOutMasterId);
 
   return {
     message: "Entry updated successfully",
@@ -243,7 +271,9 @@ export const deleteEntry = async (idParam) => {
     throw ApiError.notFound("Entry not found");
   }
 
+  const masterId = entry.stockOutMasterId;
   await entryRepo.remove(entry);
+  await syncMasterTotals(masterId);
 
   return "Entry deleted!";
 };
