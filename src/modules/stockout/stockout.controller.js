@@ -23,7 +23,7 @@ export const createMaster = asyncHandler(async (req, res) => {
 
 export const finalizeMaster = asyncHandler(async (req, res) => {
   const result = await stockoutService.finalizeMaster(req.params.id, req.body);
-  return res.status(HttpStatus.OK).send(result);
+  return res.status(HttpStatus.OK).json(result);
 });
 
 // Entry Controllers
