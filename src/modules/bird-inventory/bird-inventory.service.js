@@ -2,28 +2,33 @@ import { AppDataSource } from "../../core/database/dbConnect.js";
 import { BATCH_STATUS } from "../../core/constants/constants.js";
 import { normalizeToUtc } from "../../core/utils/dateHelper.js";
 import ApiError from "../../core/utils/ApiError.js";
-import { In, IsNull } from "typeorm";
+import { IsNull } from "typeorm";
 
 const getBirdRepo = () => AppDataSource.getRepository("BirdInventory");
 const getBatchRepo = () => AppDataSource.getRepository("Batch");
 
 export const getAllBirdInventories = async (userId = null) => {
-  const birdRepo = getBirdRepo();
   const batchRepo = getBatchRepo();
-
-  let inventories = [];
+  let activeBatch = null;
   if (userId) {
-    const userBatches = await batchRepo.find({
-      where: { userId, isDeleted: false },
+    activeBatch = await batchRepo.findOne({
+      where: { userId, status: BATCH_STATUS.ONGOING, isDeleted: false },
+      order: { id: "DESC" },
     });
-    const batchIds = userBatches.map((b) => b.id);
-    if (batchIds.length > 0) {
-      inventories = await birdRepo.find({
-        where: { batchId: In(batchIds), isDeleted: false },
-        order: { id: "DESC" },
-      });
-    }
   }
+
+  if (!activeBatch) {
+    return {
+      message: "Bird inventories fetched successfully",
+      data: [],
+    };
+  }
+
+  const birdRepo = getBirdRepo();
+  const inventories = await birdRepo.find({
+    where: { batchId: activeBatch.id, isDeleted: false },
+    order: { id: "DESC" },
+  });
 
   return {
     message: "Bird inventories fetched successfully",
