@@ -11,39 +11,31 @@ const getBatchRepo = () => AppDataSource.getRepository("Batch");
 
 export const getAllMasters = async (userId = null) => {
   const batchRepo = getBatchRepo();
-  const masterRepo = getMasterRepo();
-
+  let activeBatch = null;
   if (userId) {
-    // Fetch all non-deleted batches for the user, ordered newest first
-    const batches = await batchRepo.find({
-      where: { userId, isDeleted: false },
+    activeBatch = await batchRepo.findOne({
+      where: { userId, status: BATCH_STATUS.ONGOING, isDeleted: false },
       order: { id: "DESC" },
     });
-
-    if (!batches.length) {
-      return { message: "No batches found.", data: [] };
-    }
-
-    const batchIds = batches.map((b) => b.id);
-
-    // Pull all masters across every batch belonging to this user
-    const records = await masterRepo
-      .createQueryBuilder("m")
-      .where("m.batchId IN (:...batchIds)", { batchIds })
-      .andWhere("m.isDeleted = :del", { del: false })
-      .orderBy("m.id", "DESC")
-      .getMany();
-
-    return { message: "Stock Out masters fetched successfully", data: records };
   }
 
-  // Fallback: no userId filter
+  if (!activeBatch) {
+    return {
+      message: "No active batch found.",
+      data: [],
+    };
+  }
+
+  const masterRepo = getMasterRepo();
   const records = await masterRepo.find({
-    where: { isDeleted: false },
+    where: { batchId: activeBatch.id, isDeleted: false },
     order: { id: "DESC" },
   });
 
-  return { message: "Stock Out masters fetched successfully", data: records };
+  return {
+    message: "Stock Out masters fetched successfully",
+    data: records,
+  };
 };
 
 export const getMasterById = async (masterIdParam) => {
